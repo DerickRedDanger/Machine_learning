@@ -5378,31 +5378,51 @@ The established Logistic Regression configuration is therefore retained for subs
 
 **Investigation status:** Complete.
 
-### HPO01–02 — Regularization strength
+## Support Vector Classifier (SVC)
 
-**Objective**
+### Starting configuration
 
-Investigate the effect of regularization strength on the feature-selected Support Vector Classifier and determine whether an alternative value of `C` improves classification performance.
-
-In SVC, `C` controls the penalty associated with margin violations. Smaller values impose stronger regularization by allowing greater tolerance for violations, while larger values penalize violations more heavily, potentially favoring closer adaptation to training observations.
-
-**Experimental design**
-
-The investigation builds upon the feature configuration selected during Feature Selection:
+The SVC investigation builds upon the feature representation selected during Feature Selection:
 
 `fs04__fare_fe10_full_context__svc`
 
-HPO01 investigated a broad logarithmic range:
+The selected feature representation and preprocessing configuration were retained throughout the hyperparameter and decision threshold investigations.
 
-`C = [0.01, 0.1, 1, 10, 100]`
+| Parameter | Initial value |
+|---|---|
+| Kernel | RBF |
+| C | 1.0 |
+| Gamma | scale |
+| Class weight | None |
+| Decision threshold | 0.0 |
 
-HPO02 refined the promising region identified during HPO01:
+The investigation focused on the following aspects:
 
-`C = [0.2, 0.4, 0.6, 0.8, 1.0, 1.5, 2.0, 3.0, 5.0]`
+- Regularization strength.
+- Kernel locality and its interaction with regularization.
+- Alternative kernel families and kernel-specific hyperparameters.
+- Class weighting and its interaction with regularization.
+- Decision threshold optimization.
+- Interaction between class weighting and decision threshold optimization.
 
-The remaining model parameters, feature representation, and preprocessing configuration were kept unchanged.
+In addition to improving predictive performance, the investigation aimed to develop a practical understanding of how these parameters influence model flexibility, generalization and precision–recall trade-offs.
 
-**Representative results**
+### HPO01–02 — Regularization strength
+
+#### Experimental design
+
+In SVC, `C` controls the penalty associated with margin violations. Smaller values impose stronger regularization by allowing greater tolerance for violations, while larger values penalize violations more heavily, potentially favoring closer adaptation to training observations.
+
+HPO01 investigated a broad logarithmic range of regularization strengths, while HPO02 refined the competitive region identified during HPO01.
+
+| Experiment | Investigated C values | Candidates |
+|---|---|---:|
+| HPO01 | 0.01, 0.1, 1, 10, 100 | 5 |
+| HPO02 | 0.2, 0.4, 0.6, 0.8, 1, 1.5, 2, 3, 5 | 9 |
+
+The RBF kernel, `gamma="scale"` and remaining configuration parameters were retained.
+
+#### Representative results
 
 | Experiment | C | Train Accuracy | CV Accuracy | Accuracy Std | CV F1 |
 |---|---:|---:|---:|---:|---:|
@@ -5419,161 +5439,98 @@ The remaining model parameters, feature representation, and preprocessing config
 | HPO02 | 3.00 | 0.84764 | 0.82715 | 0.02402 | 0.75717 |
 | HPO02 | 5.00 | 0.85522 | 0.82603 | 0.02869 | 0.75000 |
 
-**Findings**
+#### Findings and interpretation
 
-- Excessively strong regularization at `C=0.01` resulted in severe underfitting, with accuracy matching the majority-class proportion and zero survivor recall and F1.
-- Increasing `C` beyond the competitive region progressively increased training accuracy while reducing validation accuracy and F1.
-- The increasing training–validation performance gap and variation across validation folds are consistent with overfitting under weaker regularization.
-- Values between 0.6 and 2.0 formed a competitive performance region, with accuracy differences of approximately 0.00113 or less.
-- `C=1.0` and `C=1.5` achieved identical reported validation metrics.
-- `C=1.5` achieved slightly higher training accuracy without improving validation performance.
-- Performance deterioration became more pronounced at `C=3.0` and above.
-- No alternative regularization strength surpassed the established configuration.
+Excessively strong regularization at `C=0.01` resulted in severe underfitting. Both training and validation accuracy matched the majority-class proportion, while survivor recall and F1 were zero.
 
-**Interpretation**
+Increasing C initially improved classification performance. However, beyond the competitive region, training accuracy continued increasing while validation accuracy and F1 deteriorated.
 
-Moderate regularization appears appropriate for the selected SVC feature representation.
+Between `C=1` and `C=100`, training accuracy increased by approximately 4.97 percentage points, while validation accuracy decreased by approximately 2.58 percentage points. The increasing training–validation gap and fold-to-fold variability are consistent with overfitting under weaker regularization.
 
-Compared with the Logistic Regression investigation, SVC exhibited greater sensitivity to extreme regularization strengths, particularly when regularization was weakened substantially.
+The refined search identified a competitive region between `C=0.6` and `C=2.0`, within which validation accuracy differed by approximately 0.00113 or less.
 
-The relationship between increasing training accuracy and decreasing validation performance provides evidence consistent with excessive adaptation to training observations.
+`C=1.0` and `C=1.5` achieved identical reported validation metrics. However, the latter achieved slightly higher training accuracy without providing additional validation benefits.
 
-Although several configurations within the competitive region achieved similar performance, none demonstrated a compelling advantage over the established value.
+Compared with the investigated Logistic Regression configurations, SVC exhibited greater sensitivity to extreme regularization strengths. This comparison remains conditional on the respective feature representations and model configurations.
 
-These findings are conditional on the current feature representation and kernel configuration. Interactions between `C` and kernel-specific parameters may reveal different competitive regions during subsequent experiments.
-
-**Conclusion**
-
-The coarse and refined searches successfully identified a competitive regularization region and demonstrated the consequences of both excessively strong and excessively weak regularization.
-
-The established value of `C=1.0` remains competitive, achieving the highest observed validation accuracy and F1 alongside `C=1.5`, while imposing stronger regularization.
-
-Further refinement of `C` alone is not currently justified. Subsequent experiments should account for its potential interactions with kernel-specific parameters.
+Moderate regularization therefore appears appropriate for the selected RBF SVC. Further independent refinement of C was not considered necessary, although its interaction with kernel-specific parameters remained worth investigating.
 
 **Selected value:** `C=1.0`.
 
-**Verdict:** Retain the default regularization strength.
-
 ### HPO03–04 — Gamma and regularization interaction
 
-**Objective**
+#### Experimental design
 
-Investigate the effect of gamma on the RBF Support Vector Classifier and determine whether jointly adjusting gamma and C improves classification performance.
-
-Gamma controls the locality of the RBF kernel, influencing how rapidly similarity decreases with distance between observations.
+Gamma controls the locality of the RBF kernel, determining how rapidly similarity decreases with distance between observations.
 
 Smaller gamma values generally encourage smoother decision functions, while larger values allow more localized adaptation to training observations.
 
-Because both C and gamma influence model flexibility through different mechanisms, their combined investigation is more informative than optimizing gamma independently.
+Since C and gamma influence model flexibility through different mechanisms, they were investigated jointly.
 
-**Experimental design**
+| Experiment | C | Gamma | Candidates |
+|---|---|---|---:|
+| HPO03 | 0.6, 1, 1.5, 2 | scale, 0.001, 0.01, 0.1, 1 | 20 |
+| HPO04 | 0.6, 1, 1.5, 2 | scale, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3 | 28 |
 
-The feature representation, preprocessing configuration, and RBF kernel were retained.
+HPO03 investigated a broad gamma range, while HPO04 refined the promising region. The default `gamma="scale"` was retained as a reference in both experiments.
 
-HPO03 investigated a broad range of gamma values alongside representative regularization strengths identified during HPO01–02:
+#### Representative results
 
-- `C = [0.6, 1.0, 1.5, 2.0]`
-- `gamma = ["scale", 0.001, 0.01, 0.1, 1.0]`
+| Experiment | C | Gamma | Train Accuracy | CV Accuracy | CV F1 |
+|---|---:|---:|---:|---:|---:|
+| HPO03 | 0.6 | 0.001 | 0.64339 | 0.64198 | 0.12736 |
+| HPO03 | 1.0 | 0.001 | 0.75786 | 0.75425 | 0.54047 |
+| HPO03 | 1.0 | 0.01 | 0.80668 | 0.79683 | 0.72245 |
+| HPO03 | 2.0 | 0.01 | 0.82576 | 0.82152 | 0.75834 |
+| HPO03 | 1.0 | 0.1 | 0.84091 | 0.83499 | 0.77247 |
+| HPO03 | 1.5 | 0.1 | 0.84203 | 0.83612 | 0.77437 |
+| HPO03 | 1.0 | 1.0 | 0.89675 | 0.80923 | 0.73610 |
+| HPO03 | 2.0 | 1.0 | 0.90067 | 0.80588 | 0.73406 |
+| HPO04 | 1.0 | scale | 0.83922 | 0.83612 | 0.77437 |
+| HPO04 | 1.5 | scale | 0.84091 | 0.83612 | 0.77437 |
+| HPO04 | 1.5 | 0.05 | 0.83810 | 0.83611 | 0.77490 |
+| HPO04 | 2.0 | 0.05 | 0.83922 | 0.83611 | 0.77490 |
+| HPO04 | 0.6 | 0.15 | 0.84063 | 0.83275 | 0.76932 |
+| HPO04 | 1.0 | 0.2 | 0.85213 | 0.82828 | 0.75713 |
+| HPO04 | 2.0 | 0.3 | 0.87150 | 0.81483 | 0.73828 |
 
-A total of 20 candidate configurations were evaluated.
+#### Findings and interpretation
 
-HPO04 refined the promising gamma region:
+Very small gamma values produced relatively low training and validation performance, consistent with insufficient model flexibility.
 
-- `C = [0.6, 1.0, 1.5, 2.0]`
-- `gamma = ["scale", 0.05, 0.075, 0.1, 0.15, 0.2, 0.3]`
+At `gamma=0.001`, some configurations achieved extremely high precision but very low recall, indicating that relatively few survivors were successfully identified. Increasing C partially compensated for these limitations.
 
-A total of 28 candidate configurations were evaluated.
+Conversely, large gamma values substantially increased training accuracy while reducing validation accuracy and F1. This deterioration became more pronounced when larger gamma values were combined with larger C values.
 
-The default `gamma="scale"` was retained in both experiments as a reference.
+For example, at `gamma=1.0` and `C=2.0`, the training–validation accuracy gap reached approximately 9.48 percentage points.
 
-**HPO03 — Representative results**
+The refined search identified several competitive configurations using numerical gamma values between 0.05 and 0.1.
 
-| C | Gamma | Train Accuracy | CV Accuracy | CV F1 |
-|---:|---:|---:|---:|---:|
-| 0.6 | 0.001 | 0.64339 | 0.64198 | 0.12736 |
-| 1.0 | 0.001 | 0.75786 | 0.75425 | 0.54047 |
-| 1.0 | 0.01 | 0.80668 | 0.79683 | 0.72245 |
-| 2.0 | 0.01 | 0.82576 | 0.82152 | 0.75834 |
-| 1.0 | 0.1 | 0.84091 | 0.83499 | 0.77247 |
-| 1.5 | 0.1 | 0.84203 | 0.83612 | 0.77437 |
-| 1.0 | scale | 0.83922 | 0.83612 | 0.77437 |
-| 1.0 | 1.0 | 0.89675 | 0.80923 | 0.73610 |
-| 2.0 | 1.0 | 0.90067 | 0.80588 | 0.73406 |
+Configurations combining `gamma=0.05` with `C=1.5` or `C=2.0` achieved marginally higher F1 than the established baseline, while maintaining practically identical accuracy. However, these improvements were insufficient to justify replacing the existing configuration.
 
-**HPO03 — Findings**
+The experiments demonstrate an important interaction between regularization strength and kernel locality:
 
-- Very small gamma values produced relatively low training and validation performance, consistent with insufficient model flexibility.
-- At `gamma=0.001`, some configurations achieved extremely high precision but very low recall, indicating that only a small proportion of survivors were successfully identified.
-- Increasing C partially compensated for the limitations observed at small gamma values.
-- `gamma=0.1` and `gamma="scale"` produced the most competitive configurations.
-- At `gamma=1.0`, training accuracy increased substantially while validation accuracy and F1 deteriorated.
-- The training–validation accuracy gap increased further when large gamma values were combined with larger C values, consistent with overfitting.
-- No configuration surpassed the established baseline in accuracy or F1.
-
-**HPO04 — Representative results**
-
-| C | Gamma | Train Accuracy | CV Accuracy | CV F1 |
-|---:|---:|---:|---:|---:|
-| 1.0 | scale | 0.83922 | 0.83612 | 0.77437 |
-| 1.5 | scale | 0.84091 | 0.83612 | 0.77437 |
-| 1.5 | 0.1 | 0.84203 | 0.83612 | 0.77437 |
-| 1.5 | 0.05 | 0.83810 | 0.83611 | 0.77490 |
-| 2.0 | 0.05 | 0.83922 | 0.83611 | 0.77490 |
-| 0.6 | 0.15 | 0.84063 | 0.83275 | 0.76932 |
-| 1.0 | 0.2 | 0.85213 | 0.82828 | 0.75713 |
-| 2.0 | 0.3 | 0.87150 | 0.81483 | 0.73828 |
-
-**HPO04 — Findings**
-
-- Refining gamma identified additional competitive configurations but did not improve the highest observed accuracy.
-- Numerical gamma values between 0.05 and 0.1 produced several configurations competitive with `gamma="scale"`.
-- Configurations using `gamma=0.05` with `C=1.5` or `C=2.0` achieved marginally higher F1 while obtaining practically identical accuracy to the baseline.
-- Increasing gamma beyond the competitive region generally increased training accuracy while reducing validation accuracy and F1.
-- The deterioration in validation performance became more pronounced when larger gamma values were combined with larger C values.
-- Smaller C values became increasingly competitive relative to larger C values as gamma increased.
-- Changes in gamma also affected precision and recall, with some configurations achieving higher precision at the expense of substantially reduced recall.
-
-**Interpretation**
-
-The experiments demonstrate the importance of considering C and gamma jointly when optimizing an RBF SVC.
-
-Both parameters influence model flexibility, but through different mechanisms. C controls the penalty associated with margin violations, while gamma controls the locality of the RBF kernel.
-
-The observed results suggest that increasing C can partially compensate for insufficient flexibility at small gamma values. Conversely, stronger regularization through smaller C can partially compensate for excessive flexibility at larger gamma values.
-
-The interaction is particularly apparent in configurations combining large C and gamma values, where training performance increases while validation performance deteriorates.
+- Increasing C can partially compensate for insufficient flexibility at small gamma values.
+- Decreasing C can partially compensate for excessive flexibility at larger gamma values.
+- Combining large C and gamma values increases the risk of excessive adaptation to training observations.
 
 Although several numerical gamma values produced classification metrics similar to those obtained with `gamma="scale"`, this does not establish that their effective gamma values or learned decision functions are identical.
 
-The results are conditional on the selected feature representation, preprocessing configuration, RBF kernel, and investigated parameter ranges.
+The effective value of `gamma="scale"` depends on the transformed training data rather than on C itself.
 
-**Conclusion**
-
-The coarse and refined searches successfully identified a competitive C–gamma region and demonstrated the consequences of insufficient and excessive model flexibility.
-
-Although several alternative configurations achieved competitive performance, none demonstrated a compelling advantage over the established baseline.
-
-The marginal F1 improvements obtained with `gamma=0.05` do not provide sufficient motivation to replace the existing configuration.
-
-Further refinement of C and gamma is not currently justified.
+Overall, the coarse and refined searches successfully identified a competitive C–gamma region without demonstrating a compelling improvement over the established configuration.
 
 **Selected configuration:** `C=1.0`, `gamma="scale"`.
 
-**Verdict:** Retain the established RBF configuration for subsequent investigation.
-
 ### HPO05 — Kernel comparison
 
-**Objective**
+#### Experimental design
 
-Investigate whether alternative SVC kernels provide better classification performance than the RBF kernel retained during the preceding regularization and gamma investigations.
-
-The experiment also examines how kernel-specific hyperparameters influence model flexibility, generalization, and the precision–recall balance.
-
-**Experimental design**
+Following the initial RBF investigation, alternative kernel families were evaluated to determine whether different functional forms could improve classification performance.
 
 The selected feature representation and preprocessing configuration were retained.
 
-Four kernel families were investigated using kernel-specific parameter grids:
+Four kernel families were initially investigated using kernel-specific parameter grids.
 
 | Kernel | C | Gamma | Degree | Coef0 | Candidates |
 |---|---|---|---|---|---:|
@@ -5582,11 +5539,23 @@ Four kernel families were investigated using kernel-specific parameter grids:
 | Polynomial | 0.1, 1, 10 | scale | 2, 3, 4 | 0, 1, 2 | 27 |
 | Sigmoid | 0.1, 1, 10 | scale | — | 0, 1, 2 | 9 |
 
-A total of 53 candidate configurations were evaluated.
+The initial search evaluated 53 configurations.
 
-The RBF search retained representative configurations identified during HPO01–04, while the remaining kernels underwent an initial broader screening.
+The RBF search retained representative configurations identified during HPO01–04, while the remaining kernels underwent an initial screening.
 
-**Representative results**
+Because the best initial sigmoid configuration occurred at the boundaries of its investigated parameter ranges, two limited extensions were performed.
+
+| Sigmoid search | C | Coef0 | Candidates |
+|---|---|---|---:|
+| Initial | 0.1, 1, 10 | 0, 1, 2 | 9 |
+| First extension | 0.01, 0.05, 0.1, 1, 10 | −1, −0.5, 0, 1, 2 | 25 |
+| Second extension | 0.01, 0.05, 0.1, 1, 10 | −2, −1.5, −1, −0.5, 0, 1, 2 | 35 |
+
+Gamma remained fixed at `"scale"` throughout the sigmoid investigation.
+
+The final expanded HPO05 search space contained 79 candidate configurations, including 35 sigmoid configurations.
+
+#### Representative results
 
 | Kernel | C | Gamma | Degree | Coef0 | CV Accuracy | CV Precision | CV Recall | CV F1 |
 |---|---:|---|---:|---:|---:|---:|---:|---:|
@@ -5595,100 +5564,103 @@ The RBF search retained representative configurations identified during HPO01–
 | Polynomial | 1.0 | scale | 2 | 2 | 0.83387 | 0.80935 | 0.74233 | 0.77263 |
 | Polynomial | 1.0 | scale | 2 | 1 | 0.83387 | 0.80750 | 0.74527 | 0.77356 |
 | Linear | 1.0 | — | — | — | 0.82602 | 0.79383 | 0.73645 | 0.76261 |
-| Sigmoid | 0.1 | scale | — | -1.5 | 0.81817 | 0.78803 | 0.71905 | 0.75113 |
+| Sigmoid | 0.1 | scale | — | −1.5 | 0.81817 | 0.78803 | 0.71905 | 0.75113 |
 
-**RBF — Findings**
+#### RBF kernel
 
-- The competitive configurations identified during HPO03–04 reproduced their previous results.
-- RBF achieved the highest observed accuracy and F1 among the investigated kernel families.
-- The established baseline remained among the highest-performing configurations.
+The competitive configurations identified during HPO03–04 reproduced their previous results.
 
-**Linear — Findings**
+RBF achieved the highest observed accuracy and F1 among the investigated kernel families, although the established baseline did not individually maximize both metrics.
 
-- Increasing C initially improved both training and validation performance.
-- Performance plateaued around `C=1` and `C=10`, with no further improvement at `C=100`.
-- The training–validation accuracy gap remained relatively small throughout the investigation.
-- The best linear configuration achieved an accuracy of 0.82602, approximately 1.01 percentage points below the RBF baseline.
-- The results are consistent with the more restricted functional form of the linear kernel limiting its ability to benefit from additional model flexibility.
+The results reinforce the suitability of the RBF kernel for the selected feature representation.
 
-**Polynomial — Findings**
+#### Linear kernel
 
-- The polynomial kernel was the most competitive alternative to RBF.
-- Second-degree configurations with `C=1` achieved the highest polynomial accuracy of 0.83387.
-- Higher polynomial degrees generally benefited from stronger regularization.
-- Combining larger C values with higher polynomial degrees substantially increased the training–validation accuracy gap.
-- At `C=10` and `coef0=2`, increasing degree from 2 to 4 increased training accuracy from 0.85213 to 0.88917 while reducing validation accuracy from 0.82267 to 0.80250.
-- These results are consistent with excessive model flexibility leading to overfitting.
-- Although several configurations were competitive, none demonstrated a compelling advantage over RBF.
+Increasing C initially improved both training and validation performance. Performance subsequently plateaued around `C=1` and `C=10`, with no further improvement at `C=100`.
 
-**Sigmoid — Findings**
+The training–validation accuracy gap remained relatively small throughout the investigation.
 
-- The initial sigmoid search achieved a maximum CV accuracy of 0.77553, substantially below the established RBF configuration.
-- The best initial configuration occurred at the lower boundaries of the investigated C and coef0 ranges, motivating a limited expansion of the search.
-- Introducing smaller C values and negative coef0 values improved the maximum accuracy to 0.80918.
-- A subsequent extension of the coef0 range identified a more competitive configuration with `C=0.1`, `coef0=-1.5`, and `gamma="scale"`, achieving an accuracy of 0.81817.
-- Across the complete investigation, sigmoid's maximum observed accuracy improved by approximately 4.26 percentage points, recovering approximately 70% of its initial accuracy gap relative to RBF.
-- The preferred C varied considerably depending on coef0, demonstrating an interaction between regularization strength and kernel configuration.
-- Extremely small C values frequently resulted in majority-class predictions, while several poorly performing configurations exhibited high precision accompanied by very low recall.
-- The final search identified a promising region surrounded by weaker configurations along both investigated parameter dimensions.
+The best linear configuration achieved an accuracy of 0.82602, approximately 1.01 percentage points below the RBF baseline.
 
-**Conclusion**
+The limited improvement obtained through weaker regularization is consistent with the more restricted functional form of the linear kernel limiting its predictive capabilities for the selected feature representation.
 
-The expanded investigation demonstrated that sigmoid's initially poor performance was partly attributable to its hyperparameter configuration rather than necessarily to the kernel's suitability alone.
+#### Polynomial kernel
 
-Nevertheless, its best observed accuracy remained approximately 1.80 percentage points below the established RBF configuration.
+The polynomial kernel was the most competitive alternative to RBF.
 
-Although further refinement, particularly involving gamma, could potentially improve its performance, the current results do not provide sufficient motivation to expand the investigation further.
+Second-degree configurations with `C=1` achieved the highest polynomial accuracy of 0.83387, approximately 0.225 percentage points below the RBF baseline.
 
-**Verdict:** Retain RBF. No further sigmoid refinement is justified within the current investigation scope.
+Higher polynomial degrees generally benefited from stronger regularization. Combining larger C values with higher degrees substantially increased the training–validation accuracy gap.
 
-**Precision–recall analysis**
+For example, at `C=10` and `coef0=2`:
 
-Alternative kernels did not demonstrate a compelling improvement in the precision–recall balance.
+| Degree | Train Accuracy | CV Accuracy | Accuracy Gap |
+|---:|---:|---:|---:|
+| 2 | 0.85213 | 0.82267 | 0.02946 |
+| 3 | 0.86560 | 0.81373 | 0.05187 |
+| 4 | 0.88917 | 0.80250 | 0.08667 |
 
-Some polynomial configurations achieved higher precision or recall than the baseline, but these improvements were generally accompanied by reductions in the complementary metric.
+The increasing training accuracy and simultaneous deterioration in validation performance are consistent with overfitting caused by excessive model flexibility.
 
-The more balanced alternatives produced only marginal improvements in individual metrics.
+These results reinforce the importance of jointly considering regularization strength and kernel-specific parameters.
+
+Although further polynomial refinement could potentially improve performance, the investigated configurations did not demonstrate a compelling advantage over RBF.
+
+#### Sigmoid kernel
+
+The initial sigmoid search produced substantially weaker results than the remaining kernels.
+
+However, the best initial configuration occurred at the lower boundaries of the investigated C and coef0 ranges, motivating a limited expansion before rejecting the kernel.
+
+| Search | Best C | Best Coef0 | Best CV Accuracy |
+|---|---:|---:|---:|
+| Initial | 0.1 | 0 | 0.77553 |
+| First extension | 0.05 | −1.0 | 0.80918 |
+| Second extension | 0.1 | −1.5 | 0.81817 |
+
+Across the complete investigation, sigmoid's maximum observed accuracy improved by approximately 4.26 percentage points, recovering approximately 70% of its initial accuracy gap relative to RBF.
+
+The preferred C varied considerably depending on coef0, demonstrating an interaction between regularization strength and kernel configuration.
+
+Extremely small C values frequently resulted in performance consistent with majority-class predictions, while several poorly performing configurations exhibited high precision accompanied by very low recall.
+
+The final search identified a promising region surrounded by weaker configurations along both investigated parameter dimensions.
+
+These results demonstrate that sigmoid's initially poor performance was partly attributable to the investigated hyperparameter configuration rather than necessarily to the suitability of the kernel itself.
+
+Nevertheless, its best observed accuracy remained approximately 1.80 percentage points below the established RBF configuration. Further refinement, particularly involving gamma, was not considered justified within the current investigation scope.
+
+#### Precision–recall trade-offs
+
+Alternative kernels did not demonstrate a compelling improvement in precision–recall balance.
+
+Some polynomial configurations achieved higher precision or recall than the established baseline, but these improvements were accompanied by reductions in the complementary metric.
+
+The more balanced alternatives provided only marginal improvements in individual metrics.
 
 No tested configuration simultaneously improved both precision and recall relative to the established RBF baseline.
 
-**Methodological observation**
+#### Methodological observation
 
-The kernel comparison was performed after the initial refinement of the RBF kernel through HPO01–04.
+The kernel comparison was performed after the initial refinement of RBF through HPO01–04.
 
 Although RBF remained the preferred kernel, this experimental sequence introduced a potential inefficiency. If another kernel had demonstrated substantially better performance, part of the preceding refinement could have become unnecessary.
 
-Additionally, the alternative kernels did not receive the same degree of refinement as RBF, limiting the conclusions that can be drawn about their maximum achievable performance.
+Additionally, the alternative kernels did not receive the same degree of refinement as RBF. Consequently, the results establish RBF as the preferred kernel among the investigated configurations rather than as the universally optimal kernel for the dataset.
 
 A broader kernel screening followed by detailed refinement of the most promising candidates would provide a more efficient investigation strategy.
 
 This observation informed the subsequent experimental design adopted during the Logistic Regression solver–penalty investigation.
 
-**Conclusion**
-
-RBF remained the most promising kernel among the investigated configurations.
-
-The polynomial kernel demonstrated competitive performance, while linear and sigmoid configurations provided progressively weaker results.
-
-The experiments also reinforced the importance of jointly investigating parameters that influence model flexibility and regularization, particularly through the observed interaction between polynomial degree and C.
-
-Although further optimization of the alternative kernels could potentially improve their performance, the current results provide no compelling reason to expand the investigation.
-
 **Selected configuration:** `kernel="rbf"`, `C=1.0`, `gamma="scale"`.
-
-**Verdict:** Retain the established RBF configuration and proceed to class weight investigation.
 
 ### HPO06 — Class weighting
 
-#### Objective
-
-Investigate whether adjusting class weights improves the predictive performance of SVC or provides useful alternatives for prioritizing precision or recall.
-
-Additionally, investigate the interaction between class weighting and regularization strength.
-
 #### Experimental design
 
-The previously selected RBF kernel and `gamma="scale"` were retained.
+Class weighting was investigated to determine whether adjusting the relative importance of survivors and nonsurvivors could improve predictive performance or provide useful alternatives for different classification objectives.
+
+SVC implements class weighting by scaling the effective C associated with each class. Consequently, global regularization strength and class weighting jointly influence the fitted decision boundary.
 
 | Parameter | Investigated values |
 |---|---|
@@ -5701,60 +5673,62 @@ A total of 24 configurations were evaluated.
 
 #### Representative results
 
+The following table presents results at `C=1.0`, ordered according to the relative emphasis on nonsurvivors and survivors. Balanced weighting is presented separately because its effective weights depend on the training fold's class distribution.
+
+| Class weight | CV Accuracy | CV Precision | CV Recall | CV F1 |
+|---|---:|---:|---:|---:|
+| {0: 2, 1: 1} | 0.82270 | 0.90671 | 0.60239 | 0.72013 |
+| {0: 1.5, 1: 1} | 0.83052 | 0.84963 | 0.67809 | 0.75237 |
+| {0: 1.25, 1: 1} | 0.83499 | 0.82034 | 0.73069 | 0.77129 |
+| None | 0.83612 | 0.81706 | 0.73943 | 0.77437 |
+| {0: 1, 1: 1.25} | 0.83275 | 0.80879 | 0.73943 | 0.77078 |
+| {0: 1, 1: 1.5} | 0.82267 | 0.78516 | 0.74527 | 0.76189 |
+| {0: 1, 1: 2} | 0.79686 | 0.71759 | 0.78905 | 0.74731 |
+| balanced | 0.81484 | 0.76835 | 0.75115 | 0.75572 |
+
+#### Findings and interpretation
+
+No weighted configuration surpassed the unweighted baseline in either accuracy or F1.
+
+Mild class weighting remained competitive, while stronger weighting produced increasingly pronounced precision–recall trade-offs.
+
+The observed trade-offs were asymmetric.
+
+Prioritizing nonsurvivors produced substantial improvements in survivor precision while maintaining relatively competitive accuracy. Conversely, prioritizing survivors produced smaller improvements in recall and generally required a greater sacrifice in precision and accuracy.
+
+The interaction between C and class weighting also produced several noteworthy configurations:
+
 | C | Class weight | CV Accuracy | CV Precision | CV Recall | CV F1 |
 |---:|---|---:|---:|---:|---:|
 | 1.0 | None | 0.83612 | 0.81706 | 0.73943 | 0.77437 |
-| 1.5 | None | 0.83612 | 0.81706 | 0.73943 | 0.77437 |
-| 1.0 | {0: 1.25, 1: 1} | 0.83499 | 0.82034 | 0.73069 | 0.77129 |
-| 1.0 | {0: 1.5, 1: 1} | 0.83052 | 0.84963 | 0.67809 | 0.75237 |
 | 1.5 | {0: 2, 1: 1} | 0.82719 | 0.90871 | 0.61411 | 0.72851 |
-| 1.0 | {0: 1, 1: 1.25} | 0.83275 | 0.80879 | 0.73943 | 0.77078 |
-| 0.6 | {0: 1, 1: 1.5} | 0.82380 | 0.78880 | 0.74237 | 0.76240 |
 | 1.5 | {0: 1, 1: 2} | 0.80359 | 0.72180 | 0.80665 | 0.75720 |
-| 0.6 | balanced | 0.82156 | 0.78148 | 0.74817 | 0.76144 |
 
-#### Findings
+The highest observed precision of 0.90871 was achieved while retaining an accuracy of 0.82719, approximately 0.89 percentage points below the unweighted baseline.
 
-- No weighted configuration surpassed the unweighted baseline in either accuracy or F1.
-- Mild class weighting remained competitive, while stronger weighting produced increasingly pronounced precision–recall trade-offs.
-- Prioritizing nonsurvivors increased survivor precision substantially. The best precision-oriented configuration achieved a precision of 0.90871 while retaining an accuracy of 0.82719.
-- Prioritizing survivors increased recall to a maximum of 0.80665, but generally required a more substantial sacrifice in accuracy and precision.
-- Compared with the investigated Logistic Regression configurations, SVC demonstrated a particularly favorable precision–accuracy trade-off when prioritizing nonsurvivors. Its advantage when prioritizing recall was less pronounced.
-- The preferred C varied depending on the selected class weight, demonstrating an interaction between regularization strength and class weighting.
-- Stronger weighting generally increased training–validation accuracy gaps and metric variability, although no compelling evidence of severe overfitting was observed.
-- Recall exhibited the greatest fold-to-fold variability. This was particularly noticeable under stronger survivor weighting combined with larger C values.
+The highest observed recall of 0.80665 required a comparatively larger accuracy reduction of approximately 3.25 percentage points.
 
-#### Interpretation
+Compared with the investigated Logistic Regression configurations, SVC demonstrated a particularly favorable precision–accuracy trade-off when prioritizing nonsurvivors. Its apparent advantage when prioritizing recall was less pronounced.
 
-SVC implements class weighting by scaling the effective C associated with each class. Consequently, global regularization strength and class weighting jointly influence the fitted decision boundary.
+The asymmetric behavior may reflect a combination of class imbalance, class separability, feature representation and the characteristics of the RBF decision boundary. The experiments do not isolate their individual contributions.
 
-The observed precision–recall trade-offs were asymmetric. Increasing the weight of nonsurvivors produced considerably larger precision gains than the recall gains obtained by increasing the weight of survivors.
+Stronger weighting was frequently associated with increased training–validation accuracy gaps and metric variability, although no compelling evidence of severe overfitting was observed.
 
-This behavior may reflect a combination of class imbalance, class separability, feature representation and the characteristics of the RBF decision boundary. The current experiments do not isolate their individual contributions.
+Recall exhibited the greatest fold-to-fold variability, particularly under stronger survivor weighting. Its standard deviation reached approximately 0.09230 for the configuration combining `C=1.5` with twice the survivor weight, compared with 0.06574 for the established baseline.
 
-Although class weighting did not improve accuracy, several configurations demonstrated useful alternatives for applications with different misclassification priorities.
+Although class weighting did not improve the project's primary metric, several configurations demonstrated useful alternatives for applications with different misclassification priorities.
 
-#### Conclusion
+This motivated further investigation into whether similar trade-offs could be achieved through threshold adjustment alone, and whether threshold optimization could compensate for the accuracy losses introduced by weighting.
 
-The unweighted baseline remained the most suitable configuration for the project's accuracy-oriented objective.
-
-While class weighting demonstrated meaningful control over precision and recall, the resulting trade-offs did not justify replacing the selected configuration.
-
-The interaction between class weighting and decision threshold optimization remains worth investigating, particularly to determine whether the favorable precision–recall operating points can be reproduced through threshold adjustment alone.
-
-**Verdict:** Retain `C=1.0`, `kernel="rbf"`, `gamma="scale"` and `class_weight=None`.
+**Selected class weight:** `None`.
 
 ### TH01 — Decision threshold optimization
 
-#### Objective
-
-Investigate whether adjusting the decision threshold of the selected SVC configuration improves predictive performance or provides useful alternatives for prioritizing precision or recall.
-
-Additionally, compare the observed precision–recall trade-offs with those obtained through class weighting in HPO06.
-
 #### Experimental design
 
-The selected SVC configuration was retained without further hyperparameter modifications.
+Decision threshold optimization was investigated independently of class weighting to determine whether the selected SVC could benefit from an alternative classification cutoff.
+
+Unlike the probability-based threshold used during the Logistic Regression investigation, SVC's decision function produces scores associated with its margin-based classification objective.
 
 | Parameter | Value |
 |---|---|
@@ -5764,11 +5738,14 @@ The selected SVC configuration was retained without further hyperparameter modif
 | Class weight | None |
 | Score method | decision_function |
 | Default threshold | 0.0 |
-| Investigated thresholds | −1.0 to 1.0, increments of 0.1 |
+| Threshold range | −1.0 to 1.0 |
+| Threshold increment | 0.1 |
+| Threshold candidates | 21 |
 | Outer CV | 5 folds |
 | Inner CV | 5 folds |
+| Optimization metric | Accuracy |
 
-A total of 21 candidate thresholds were evaluated within each outer fold using inner out-of-fold predictions.
+Candidate thresholds were evaluated using inner out-of-fold predictions, with the selected thresholds subsequently evaluated on their corresponding outer validation folds.
 
 #### Representative inner results
 
@@ -5796,40 +5773,273 @@ A total of 21 candidate thresholds were evaluated within each outer fold using i
 | Recall | 0.73943 ± 0.07350 | 0.73943 ± 0.07350 |
 | F1 | 0.77437 ± 0.04311 | 0.77437 ± 0.04311 |
 
-Selected thresholds:
+The default threshold of 0.0 was selected in four outer folds, while a threshold of 0.2 was selected in the remaining fold.
 
-- 0.0: 4 folds.
-- 0.2: 1 fold.
+#### Findings and interpretation
 
-#### Findings
+The default threshold achieved the highest mean inner accuracy and F1.
 
-- The default threshold achieved the highest mean inner accuracy and F1.
-- A relatively competitive accuracy region was observed around the default threshold, particularly between −0.1 and 0.3.
-- Increasing the threshold improved precision at the expense of recall, while decreasing it produced the opposite effect.
-- Performance deterioration became increasingly pronounced near the extremes of the investigated range.
-- A particularly sharp decrease in accuracy and precision occurred between thresholds −0.9 and −1.0.
-- Threshold optimization produced no measured improvement in outer cross-validation performance.
-- Compared with the results from HPO06, threshold adjustment appeared to provide less favorable precision–recall trade-offs than class weighting, particularly when prioritizing precision.
+A competitive accuracy region was observed between approximately −0.1 and 0.3, within which accuracy remained within 0.23 percentage points of the best observed result.
 
-#### Interpretation
+Increasing the threshold improved precision at the expense of recall, while decreasing it produced the opposite effect.
 
-Unlike probability-based classifiers, SVC produces decision scores whose values are associated with its margin-based classification objective.
+However, the magnitude of these changes was not uniform across the investigated range. Performance deterioration became increasingly pronounced near the extremes, with a particularly sharp decrease in accuracy and precision between thresholds −0.9 and −1.0.
 
-The pronounced performance changes near the extremes of the investigated threshold range may indicate a concentration of observations near the margin values of −1 and +1. However, the decision-score distributions were not directly examined.
+This behavior may indicate a concentration of decision scores near the margin values of −1 and +1. The actual score distributions were not directly examined.
 
-The preliminary comparison with HPO06 suggests that class weighting may provide benefits beyond those obtainable through threshold adjustment alone. While threshold adjustment preserves the relative ordering of decision scores, class weighting can modify the fitted decision boundary and potentially alter class separation.
+Threshold optimization produced no measured improvement in outer cross-validation performance. All reported outer means and standard deviations remained identical to those obtained using the default threshold.
 
-This comparison remains exploratory because HPO06 validation metrics and TH01 inner out-of-fold metrics were obtained under different evaluation procedures.
+The preliminary comparison with HPO06 also suggested that threshold adjustment provided less favorable precision–recall trade-offs than class weighting, particularly when prioritizing precision.
+
+However, this comparison remained exploratory because HPO06 validation metrics and TH01 inner out-of-fold metrics were obtained under different evaluation procedures.
+
+The results provided additional motivation to investigate class weighting and threshold optimization under a common evaluation framework.
+
+**Selected decision threshold:** `0.0`.
+
+### TH02 — Class weight and decision threshold interaction
+
+#### Experimental design
+
+The final investigation examined whether threshold optimization could compensate for the performance changes introduced by class weighting and whether weighted SVC configurations could provide more favorable precision–recall trade-offs than threshold adjustment alone.
+
+The selected RBF configuration was retained, with `C=1.0` and `gamma="scale"`.
+
+Eight class-weight configurations were independently evaluated using nested cross-validation.
+
+| Parameter | Value |
+|---|---|
+| Score method | decision_function |
+| Default threshold | 0.0 |
+| Threshold range | −1.5 to 1.5 |
+| Threshold increment | 0.05 |
+| Threshold candidates per configuration | 61 |
+| Class-weight configurations | 8 |
+| Outer CV | 5 folds |
+| Inner CV | 5 folds |
+| Optimization metric | Accuracy |
+
+The threshold range was expanded and refined relative to TH01 to accommodate potential changes in decision-score distributions introduced by class weighting.
+
+#### Outer cross-validation results
+
+| Class weight | Default Accuracy | Tuned Accuracy | Accuracy Delta | Tuned F1 |
+|---|---:|---:|---:|---:|
+| {0: 2, 1: 1} | 0.82270 | 0.82159 | −0.00110 | 0.72581 |
+| {0: 1.5, 1: 1} | 0.83052 | 0.82828 | −0.00224 | 0.75772 |
+| {0: 1.25, 1: 1} | 0.83499 | 0.83277 | −0.00223 | 0.76621 |
+| None | 0.83612 | 0.83612 | 0.00000 | 0.77380 |
+| {0: 1, 1: 1.25} | 0.83275 | 0.83275 | −0.00001 | 0.76940 |
+| {0: 1, 1: 1.5} | 0.82267 | 0.82939 | +0.00672 | 0.76401 |
+| {0: 1, 1: 2} | 0.79686 | 0.81481 | +0.01795 | 0.75600 |
+| balanced | 0.81484 | 0.83051 | +0.01567 | 0.76650 |
+
+Accuracy deltas were calculated before rounding the reported mean metrics.
+
+#### Accuracy recovery
+
+No weighted and tuned configuration surpassed the unweighted baseline in accuracy or F1.
+
+Threshold optimization retained the accuracy of the unweighted configuration but produced a marginally lower F1.
+
+Accuracy recovery was asymmetric. Configurations emphasizing nonsurvivors experienced small accuracy reductions after tuning, while configurations emphasizing survivors generally benefited from threshold adjustment, particularly under stronger weighting.
+
+Balanced weighting also recovered a substantial proportion of its initial accuracy loss.
+
+The accuracy spread across weighting configurations decreased from 0.03926 to 0.02131, representing a reduction of approximately 45.7%.
+
+For comparison, the corresponding reduction observed during the Logistic Regression investigation was approximately 82.1%.
+
+Although the selected SVC initially exhibited a smaller accuracy spread across weighting configurations, threshold optimization was considerably less effective at compensating for those differences.
+
+This suggests that the effects of class weighting on SVC may not be as readily compensated for through threshold adjustment alone.
+
+#### Threshold compensation
+
+| Class weight | Mean Selected Threshold | Selected Range |
+|---|---:|---:|
+| {0: 2, 1: 1} | −0.22 | −0.40 to 0.00 |
+| {0: 1.5, 1: 1} | −0.18 | −0.30 to 0.05 |
+| {0: 1.25, 1: 1} | −0.01 | −0.10 to 0.25 |
+| None | 0.10 | 0.00 to 0.25 |
+| {0: 1, 1: 1.25} | 0.22 | 0.10 to 0.40 |
+| {0: 1, 1: 1.5} | 0.31 | 0.20 to 0.55 |
+| {0: 1, 1: 2} | 0.45 | 0.25 to 0.60 |
+| balanced | 0.43 | 0.30 to 0.55 |
+
+Mean selected thresholds systematically increased as the relative emphasis on survivors increased.
+
+This demonstrates the expected compensating relationship between class weighting and threshold adjustment. Greater survivor weighting was generally accompanied by a more restrictive classification threshold, while greater nonsurvivor weighting was accompanied by a less restrictive threshold.
+
+Despite this consistent directional relationship, threshold compensation did not consistently recover predictive performance.
+
+No selected threshold approached the boundaries of the investigated range, providing no immediate motivation to expand the search further for accuracy optimization.
+
+#### Additional precision–recall investigation
+
+Since accuracy-oriented threshold optimization did not improve the established configuration, the inner candidate results were additionally examined under alternative minimum precision and recall requirements.
+
+This investigation aimed to determine whether class weighting could provide useful operating points beyond those obtainable through threshold adjustment alone.
+
+**Minimum precision requirement: 0.90**
+
+| Class weight | Threshold | Accuracy | Precision | Recall | F1 |
+|---|---:|---:|---:|---:|---:|
+| None | 0.90 | 0.78872 | 0.90052 | 0.50582 | 0.64731 |
+| {0: 2, 1: 1} | −0.05 | 0.82435 | 0.90333 | 0.60816 | 0.72615 |
+
+Under this requirement, the weighted configuration achieved approximately 10.23 percentage points higher recall while maintaining slightly higher precision.
+
+Accuracy and F1 also improved by approximately 3.56 and 7.88 percentage points, respectively.
+
+**Minimum recall requirement: 0.80**
+
+| Class weight | Threshold | Accuracy | Precision | Recall | F1 |
+|---|---:|---:|---:|---:|---:|
+| None | −1.00 | 0.70006 | 0.57308 | 0.85818 | 0.68717 |
+| {0: 1, 1: 2} | −0.30 | 0.79461 | 0.70413 | 0.80190 | 0.74971 |
+
+Under this requirement, the weighted configuration achieved approximately 13.11 percentage points higher precision while satisfying the minimum recall constraint.
+
+However, the configurations achieved different recall levels, and the sharp changes in performance near the negative margin may have limited the quality of the available unweighted operating points.
+
+Several weighted configurations provided more favorable observed trade-offs, particularly under demanding precision or recall requirements.
+
+Unlike the relatively small differences observed during the Logistic Regression investigation, some SVC configurations demonstrated substantial improvements within the investigated candidate grid.
+
+These findings are consistent with the distinction between threshold adjustment and class weighting:
+
+- Threshold adjustment changes the classification cutoff without changing the relative ordering of an already fitted model's decision scores.
+- Class weighting modifies the training objective and can consequently change the fitted decision boundary and the relative ordering of decision scores.
+
+Class weighting may therefore improve certain classification capabilities without improving maximum observed accuracy.
+
+Nevertheless, these comparisons remain exploratory. The constraints and operating points were selected retrospectively from inner results and were not independently evaluated on outer validation folds.
+
+The finite threshold grid may also have affected the quality of the available operating points. The results do not independently establish improvements in ranking quality or generalization under alternative classification objectives.
+
+#### Decision-score behavior
+
+The extended threshold range confirmed the pronounced changes in predictive performance near the negative margin initially observed during TH01.
+
+For the unweighted configuration, increasing the threshold from −1.05 to −1.00 increased mean inner accuracy from 0.44697 to 0.70006, a difference of approximately 25.31 percentage points.
+
+Similar behavior was observed across weighted configurations.
+
+These results suggest a concentration of decision scores near −1, consistent with SVC's margin-based training objective.
+
+Although the actual score distributions were not directly examined, this observation highlights a potential limitation of uniformly spaced threshold grids.
+
+Equal changes in decision threshold do not necessarily produce equally sized changes in classification behavior. Score-distribution-based candidate selection, adaptive threshold refinement or evaluating thresholds between distinct decision scores may provide more efficient coverage in future investigations.
 
 #### Conclusion
 
-Decision threshold optimization did not improve the selected unweighted SVC configuration.
+Class weighting combined with decision threshold optimization did not improve the selected SVC configuration for the project's accuracy-oriented objective.
 
-The default threshold remained the most suitable option for the project's accuracy-oriented objective, and further independent threshold refinement was not considered necessary.
+Nevertheless, the investigation revealed promising applications of class weighting for objectives requiring particularly high precision or recall.
 
-However, the apparent advantage of class weighting in controlling precision–recall trade-offs provides additional motivation to investigate the interaction between class weighting and decision threshold optimization.
+Further joint optimization was not considered necessary within the current project scope.
 
-**Verdict:** Retain the default decision threshold of 0.0.
+**Selected class weight:** `None`.
+
+**Selected decision threshold:** `0.0`.
+
+### Overall findings
+
+The hyperparameter and decision threshold investigations did not identify a compelling improvement over the configuration established during Feature Selection.
+
+However, the experiments provided several useful insights into the behavior and optimization of SVC.
+
+#### Regularization and model flexibility
+
+SVC demonstrated sensitivity to both excessively strong and excessively weak regularization.
+
+Extremely small C values resulted in severe underfitting, while larger values frequently increased training performance at the expense of validation performance.
+
+A competitive regularization region was identified around the default value of `C=1.0`.
+
+The interaction between C and gamma demonstrated that regularization strength should not necessarily be optimized independently of kernel-specific parameters.
+
+Similar interactions were observed between C and polynomial degree, sigmoid coef0, and class weighting.
+
+#### Kernel suitability and search methodology
+
+RBF remained the most competitive kernel among the investigated configurations, with polynomial providing the strongest alternative.
+
+The sigmoid investigation demonstrated the importance of examining promising configurations located at search boundaries before rejecting a model configuration.
+
+Although the extended search did not change the selected kernel, it substantially improved sigmoid's observed performance.
+
+The experimental sequence also highlighted the potential inefficiency of refining a particular kernel before screening alternative kernel families.
+
+A broad screening followed by targeted refinement would provide a more efficient approach for future SVC investigations.
+
+#### Class weighting and decision thresholds
+
+Class weighting provided meaningful control over the precision–recall balance, with particularly favorable precision–accuracy trade-offs when emphasizing nonsurvivors.
+
+Decision threshold adjustment also provided control over classification priorities, but appeared less effective than class weighting in certain operating regions.
+
+Although threshold compensation occurred systematically, it recovered accuracy less consistently than during the Logistic Regression investigation.
+
+The constrained precision–recall comparisons suggest that class weighting may provide benefits beyond merely shifting the effective classification cutoff.
+
+These findings remain conditional on the investigated configurations and require independent evaluation before being used to support alternative classification objectives.
+
+#### Threshold sensitivity
+
+The investigation revealed substantial differences in threshold sensitivity across the SVC decision-score range.
+
+Particularly sharp performance changes near the negative margin suggest that uniformly spaced threshold grids may provide inefficient coverage of relevant operating points.
+
+Future threshold investigations may benefit from incorporating the observed decision-score distribution into candidate selection.
+
+#### Comparison with Logistic Regression
+
+| Observed behavior | Logistic Regression | RBF SVC |
+|---|---|---|
+| Accuracy improvement from class weighting | None | None |
+| Accuracy improvement from threshold optimization | None | None |
+| Accuracy spread reduction through threshold tuning | 82.1% | 45.7% |
+| Threshold compensation | Strong | Partial |
+| Additional observed precision–recall benefits from weighting | Limited | Promising in certain operating regions |
+| Threshold score type | Probability | Decision function |
+| Observed threshold sensitivity | Relatively gradual | Pronounced near margin values |
+
+These differences describe the behavior of the investigated models and feature representations on the Titanic dataset. They should not be interpreted as universal properties of either algorithm.
+
+### Final selected configuration
+
+The established SVC configuration was retained without hyperparameter or decision threshold modifications.
+
+| Parameter | Selected value |
+|---|---|
+| Source feature configuration | fs04__fare_fe10_full_context__svc |
+| Kernel | RBF |
+| C | 1.0 |
+| Gamma | scale |
+| Class weight | None |
+| Decision threshold | 0.0 |
+
+#### Final cross-validation performance
+
+| Metric | Mean | Standard deviation |
+|---|---:|---:|
+| Accuracy | 0.83612 | 0.02068 |
+| Precision | 0.81706 | 0.02445 |
+| Recall | 0.73943 | 0.06574 |
+| F1 | 0.77437 | 0.03856 |
+| Train Accuracy | 0.83922 | — |
+
+The reported standard deviations follow the population standard deviation convention used during hyperparameter evaluation.
+
+The selected configuration maintains competitive predictive performance, a relatively small training–validation accuracy gap and a favorable balance between precision and recall for the project's accuracy-oriented objective.
+
+Although several alternative configurations demonstrated useful behavior, none provided sufficient evidence of improved performance to justify replacing the established configuration.
+
+The investigation remains conditional on the selected feature representation, preprocessing configuration, evaluation procedure and investigated parameter ranges. Repeated configuration selection using the same dataset also limits the interpretation of the reported validation performance as an independent estimate of generalization.
+
+**Final verdict:** Retain the established SVC configuration. No further hyperparameter or decision threshold optimization is considered necessary within the current investigation scope.
 
 ## Lessons learned
 
