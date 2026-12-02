@@ -555,7 +555,10 @@ def summarize_threshold_candidates(candidates, decimals=5):
         .groupby("threshold")
         .agg(
             accuracy_mean=("accuracy", "mean"),
-            accuracy_std=("accuracy", "std"),
+            accuracy_std=(
+                "accuracy",
+                lambda values: values.std(ddof=0),
+            ),
             precision_mean=("precision", "mean"),
             recall_mean=("recall", "mean"),
             f1_mean=("f1", "mean"),
@@ -563,8 +566,10 @@ def summarize_threshold_candidates(candidates, decimals=5):
         )
         .reset_index()
     )
+    if decimals is not None:
+        summary = summary.round(decimals)
 
-    return summary.round(decimals)
+    return summary
 
 def summarize_threshold_performance(results, decimals=5):
     metrics = ["accuracy", "precision", "recall", "f1"]
@@ -575,4 +580,7 @@ def summarize_threshold_performance(results, decimals=5):
         .agg(["mean", "std"])
     )
 
-    return summary.round(decimals)
+    if decimals is not None:
+        summary = summary.round(decimals)
+
+    return summary
