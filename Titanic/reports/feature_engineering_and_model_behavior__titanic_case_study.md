@@ -5944,6 +5944,93 @@ Further joint optimization was not considered necessary within the current proje
 
 **Selected decision threshold:** `0.0`.
 
+#### Supplementary Investigation — Pareto Analysis
+
+**Objective**
+
+Investigate the available classification trade-offs across all TH02 class-weight and threshold combinations, identify non-dominated operating points, and assess whether class weighting expands the observed operating frontier beyond threshold adjustment alone.
+
+**Methodology**
+
+Pareto dominance was evaluated across the 488 summarized inner-CV operating points using two objective sets:
+
+- Precision and recall (PR).
+- Accuracy, precision and recall (APR).
+
+A candidate was considered dominated if another candidate achieved equal or superior performance across every objective and strictly superior performance in at least one.
+
+All objectives were maximized, and dominance was evaluated before rounding the aggregated metrics.
+
+**Frontier comparison**
+
+| Objective set | Total candidates | Non-dominated | Dominated |
+|---|---:|---:|---:|
+| Precision–Recall | 488 | 120 | 368 |
+| Accuracy–Precision–Recall | 488 | 120 | 368 |
+
+Both objective sets produced identical frontiers, eliminating 75.41% of the investigated candidates.
+
+Introducing accuracy as a third objective did not preserve any additional operating points. This indicates that, within the investigated candidates, precision and recall were sufficient to identify the non-dominated alternatives under all three classification objectives.
+
+Accuracy nevertheless remains relevant when ranking and selecting among these alternatives.
+
+**Class-weight contributions**
+
+| Class weight | Total candidates | Frontier candidates |
+|---|---:|---:|
+| {0: 2, 1: 1} | 61 | 37 |
+| {0: 1.5, 1: 1} | 61 | 13 |
+| {0: 1.25, 1: 1} | 61 | 12 |
+| None | 61 | 4 |
+| {0: 1, 1: 1.25} | 61 | 3 |
+| {0: 1, 1: 1.5} | 61 | 9 |
+| {0: 1, 1: 2} | 61 | 28 |
+| balanced | 61 | 14 |
+
+The two strongest custom class weights contributed 65 of the 120 non-dominated candidates (54.17%), while the unweighted configuration contributed only four.
+
+These counts describe contributions to the sampled frontier rather than relative model quality, as they are influenced by threshold spacing, score distributions and potentially equivalent operating points.
+
+**Unweighted versus combined frontier**
+
+Comparison between the individual unweighted frontier and the combined frontier revealed three general regions:
+
+- **High precision:** Class weighting expanded the available operating points, particularly when maintaining high precision while improving recall.
+- **Intermediate operating region:** The frontiers became considerably closer near the region associated with maximum accuracy, indicating limited additional benefit from weighting.
+- **High recall:** Class weighting improved achievable precision under demanding recall requirements, although both frontiers deteriorated and eventually converged as recall approached 1.0.
+
+These observations reinforce the constrained operating-point comparisons performed during TH02.
+
+Class weighting provided its most substantial advantages away from the accuracy-optimal operating region, supporting its usefulness for alternative classification objectives rather than overall accuracy improvement.
+
+**Constrained Pareto exploration**
+
+As a practical demonstration, minimum precision and recall requirements of 0.85 and 0.65, respectively, were imposed before calculating the APR frontier.
+
+Three non-dominated candidates satisfied these requirements:
+
+| Class weight | Threshold | Accuracy | Precision | Recall | F1 |
+|---|---:|---:|---:|---:|---:|
+| {0: 1.5, 1: 1} | 0.15 | 0.82744 | 0.86150 | 0.65785 | 0.74464 |
+| {0: 2, 1: 1} | -0.40 | 0.82576 | 0.85254 | 0.66079 | 0.74372 |
+| {0: 1.25, 1: 1} | 0.40 | 0.82520 | 0.85301 | 0.65932 | 0.74314 |
+
+The moderate nonsurvivor-weighted configuration provided the highest accuracy, precision and F1, while the strongest nonsurvivor-weighted configuration provided the highest recall.
+
+This demonstrates how constrained Pareto analysis can reduce the candidate space while preserving alternatives with distinct comparative advantages.
+
+**Conclusion**
+
+Pareto analysis reinforced the findings of TH02 without introducing a reason to modify the selected SVC configuration.
+
+Although class weighting did not improve accuracy-oriented optimization, it expanded the observed precision–recall frontier, particularly under more demanding classification requirements.
+
+The identical PR and APR frontiers also demonstrate that introducing additional objectives does not necessarily provide additional analytical value when those objectives are closely related.
+
+These findings remain exploratory and conditional on the investigated configurations, threshold grid and aggregated inner-CV results. Exact numerical dominance does not account for statistical uncertainty or practical significance, and the identified operating points have not undergone independent constrained validation.
+
+The unweighted RBF SVC with C=1, gamma="scale" and the default decision threshold of 0 remains the selected configuration.
+
 ### Overall findings
 
 The hyperparameter and decision threshold investigations did not identify a compelling improvement over the configuration established during Feature Selection.
