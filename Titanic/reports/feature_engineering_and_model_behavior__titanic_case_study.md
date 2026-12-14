@@ -5995,6 +5995,8 @@ These counts describe contributions to the sampled frontier rather than relative
 
 Comparison between the individual unweighted frontier and the combined frontier revealed three general regions:
 
+![alt text](image.png)
+
 - **High precision:** Class weighting expanded the available operating points, particularly when maintaining high precision while improving recall.
 - **Intermediate operating region:** The frontiers became considerably closer near the region associated with maximum accuracy, indicating limited additional benefit from weighting.
 - **High recall:** Class weighting improved achievable precision under demanding recall requirements, although both frontiers deteriorated and eventually converged as recall approached 1.0.
