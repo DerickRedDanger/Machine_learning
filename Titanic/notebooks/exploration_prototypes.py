@@ -1,9 +1,17 @@
 import pandas as pd
 import numpy as np
+import copy
 import matplotlib.pyplot as plt
 from titanic_ml.common.experiments.hpo import run_hyperparameter_search
 from titanic_ml.common.experiments.report import summarize_threshold_candidates
 from titanic_ml.common.experiments.threshold import run_threshold_experiment
+
+from titanic_ml.common.experiments.save_load import (
+    save_results,
+    save_threshold_results,
+    save_configs,
+    load_results,
+)
 
 def hpo_best_by_group(
     results,
@@ -660,7 +668,7 @@ def execute_hpo_experiments(
 
     return {
         "experiment_type": "hpo",
-        "experiment_configs": exp_configs,
+        "experiment_configs": copy.deepcopy(exp_configs),
         "results": results,
         "searches": searches,
     }
@@ -725,8 +733,8 @@ def execute_threshold_experiments(
 
     return {
         "experiment_type": "threshold",
-        "experiment_configs": exp_configs,
-        "threshold_configs": used_threshold_configs,
+        "experiment_configs": copy.deepcopy(exp_configs),
+        "threshold_configs": copy.deepcopy(used_threshold_configs),
         "outer_results": pd.concat(
             outer_results_list,
             ignore_index=True,
@@ -786,3 +794,170 @@ def execute_optimization(
         f"Unsupported optimization type: "
         f"'{experiment_type}'."
     )
+
+def save_optimization_results(
+    execution,
+    paths,
+    append=True,
+):
+    experiment_type = execution["experiment_type"]
+
+    if experiment_type == "hpo":
+
+        save_results(
+            results_df=execution["results"],
+            path=paths["hpo_results"],
+            append=append,
+        )
+
+        save_configs(
+            configs=execution["experiment_configs"],
+            path=paths["hpo_configs"],
+            append=append,
+        )
+
+    elif experiment_type == "threshold":
+
+        save_threshold_results(
+            results_df=execution["outer_results"],
+            path=paths["threshold_outer_results"],
+            append=append,
+        )
+
+        save_threshold_results(
+            results_df=execution["inner_candidates"],
+            path=paths["threshold_inner_candidates"],
+            append=append,
+        )
+
+        save_configs(
+            configs=execution["threshold_configs"],
+            path=paths["threshold_configs"],
+            append=append,
+        )
+
+    else:
+        raise ValueError(
+            f"Unsupported optimization type: "
+            f"'{experiment_type}'."
+        )
+
+def filter_experiment_results(
+    results,
+    experiment_names,
+    column="experiment",
+):
+    experiment_names = set(experiment_names)
+
+    if not experiment_names:
+        raise ValueError(
+            "No experiment names provided."
+        )
+
+    if column not in results.columns:
+        raise ValueError(
+            f"Missing experiment column: '{column}'."
+        )
+
+    available_names = set(
+        results[column].dropna().unique()
+    )
+
+    missing_names = (
+        experiment_names - available_names
+    )
+
+    if missing_names:
+        raise ValueError(
+            "Missing results for experiments: "
+            f"{sorted(missing_names)}"
+        )
+
+    filtered = results[
+        results[column].isin(experiment_names)
+    ]
+
+    return filtered.copy().reset_index(drop=True)
+
+def load_optimization_results(
+    exp_configs,
+    paths,
+    threshold_configs=None,
+):
+    experiment_type = get_optimization_type(
+        exp_configs
+    )
+
+    if experiment_type == "hpo":
+
+        experiment_names = [
+            exp["name"]
+            for exp in exp_configs.values()
+        ]
+
+        results = load_results(
+            path=paths["hpo_results"]
+        )
+
+        results = filter_experiment_results(
+            results=results,
+            experiment_names=experiment_names,
+            column="source_search",
+        )
+
+        return {
+            "experiment_type": "hpo",
+            "experiment_configs": copy.deepcopy(exp_configs),
+            "results": results,
+            "searches": {},
+        }
+
+    elif experiment_type == "threshold":
+
+        if threshold_configs is None:
+            raise ValueError(
+                "Threshold configurations are required "
+                "for threshold optimization."
+            )
+
+        threshold_names = [
+            exp["threshold_experiment"]
+            for exp in exp_configs.values()
+        ]
+
+        used_threshold_configs = {
+            name: threshold_configs[name]
+            for name in threshold_names
+        }
+
+        outer_results = filter_experiment_results(
+            results=load_results(
+                path=paths["threshold_outer_results"]
+            ),
+            experiment_names=threshold_names,
+            column="threshold_experiment",
+        )
+
+        inner_candidates = filter_experiment_results(
+            results=load_results(
+                path=paths["threshold_inner_candidates"]
+            ),
+            experiment_names=threshold_names,
+            column="threshold_experiment",
+        )
+
+        return {
+            "experiment_type": "threshold",
+            "experiment_configs": copy.deepcopy(exp_configs),
+            "threshold_configs": copy.deepcopy(
+                used_threshold_configs
+            ),
+            "outer_results": outer_results,
+            "inner_candidates": inner_candidates,
+        }
+
+    raise ValueError(
+        f"Unsupported optimization type: "
+        f"'{experiment_type}'."
+    )
+
