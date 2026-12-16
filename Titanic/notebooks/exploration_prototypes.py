@@ -1,7 +1,9 @@
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
+from titanic_ml.common.experiments.hpo import run_hyperparameter_search
 from titanic_ml.common.experiments.report import summarize_threshold_candidates
+from titanic_ml.common.experiments.threshold import run_threshold_experiment
 
 def hpo_best_by_group(
     results,
@@ -613,3 +615,174 @@ def get_varying_params(results):
             varying_params[col] = values
 
     return varying_params
+
+def get_optimization_type(exp_configs):
+    if not exp_configs:
+        raise ValueError(
+            "No experiment configurations provided."
+        )
+
+    experiment_types = set()
+
+    for exp_name, exp in exp_configs.items():
+        if exp.get("threshold_experiment"):
+            experiment_types.add("threshold")
+
+        elif exp.get("hyperparameter_search"):
+            experiment_types.add("hpo")
+
+        else:
+            raise ValueError(
+                f"Experiment '{exp_name}' is neither "
+                "an HPO nor a threshold experiment."
+            )
+
+    if len(experiment_types) != 1:
+        raise ValueError(
+            "Cannot mix HPO and threshold experiments "
+            "in the same optimization group."
+        )
+
+    return experiment_types.pop()
+
+def execute_hpo_experiments(
+    df,
+    exp_configs,
+    target="Survived",
+    context_df=None,
+):
+    searches, results = run_hyperparameter_search(
+        df=df,
+        experiments=exp_configs,
+        target=target,
+        context_df=context_df,
+    )
+
+    return {
+        "experiment_type": "hpo",
+        "experiment_configs": exp_configs,
+        "results": results,
+        "searches": searches,
+    }
+
+def execute_threshold_experiments(
+    df,
+    exp_configs,
+    threshold_configs,
+    experiment_configs_by_name,
+    target="Survived",
+    context_df=None,
+):
+    outer_results_list = []
+    inner_candidates_list = []
+    used_threshold_configs = {}
+
+    # Resolve and validate configurations before execution.
+    for exp_name, exp in exp_configs.items():
+        threshold_name = exp["threshold_experiment"]
+
+        if threshold_name in used_threshold_configs:
+            raise ValueError(
+                f"Duplicate threshold experiment: "
+                f"'{threshold_name}'."
+            )
+
+        threshold_config = threshold_configs[
+            threshold_name
+        ]
+
+        source_name = threshold_config[
+            "source_experiment"
+        ]
+
+        if source_name not in experiment_configs_by_name:
+            raise ValueError(
+                f"Source experiment '{source_name}' "
+                "was not found."
+            )
+
+        used_threshold_configs[threshold_name] = (
+            threshold_config
+        )
+
+    # Execute the validated threshold experiments.
+    for threshold_config in used_threshold_configs.values():
+
+        outer_results, inner_candidates = (
+            run_threshold_experiment(
+                df=df,
+                threshold_config=threshold_config,
+                experiment_configs_by_name=(
+                    experiment_configs_by_name
+                ),
+                target=target,
+                context_df=context_df,
+            )
+        )
+
+        outer_results_list.append(outer_results)
+        inner_candidates_list.append(inner_candidates)
+
+    return {
+        "experiment_type": "threshold",
+        "experiment_configs": exp_configs,
+        "threshold_configs": used_threshold_configs,
+        "outer_results": pd.concat(
+            outer_results_list,
+            ignore_index=True,
+        ),
+        "inner_candidates": pd.concat(
+            inner_candidates_list,
+            ignore_index=True,
+        ),
+    }
+
+def execute_optimization(
+    df,
+    exp_configs,
+    target="Survived",
+    context_df=None,
+    threshold_configs=None,
+    experiment_configs_by_name=None,
+):
+    experiment_type = get_optimization_type(
+        exp_configs
+    )
+
+    if experiment_type == "hpo":
+        return execute_hpo_experiments(
+            df=df,
+            exp_configs=exp_configs,
+            target=target,
+            context_df=context_df,
+        )
+
+    if experiment_type == "threshold":
+
+        if threshold_configs is None:
+            raise ValueError(
+                "Threshold configurations are required "
+                "for threshold optimization."
+            )
+
+        if experiment_configs_by_name is None:
+            raise ValueError(
+                "Source experiment configurations are "
+                "required for threshold optimization."
+            )
+
+        return execute_threshold_experiments(
+            df=df,
+            exp_configs=exp_configs,
+            threshold_configs=threshold_configs,
+            experiment_configs_by_name=(
+                experiment_configs_by_name
+            ),
+            target=target,
+            context_df=context_df,
+        )
+
+    raise ValueError(
+        f"Unsupported optimization type: "
+        f"'{experiment_type}'."
+    )
